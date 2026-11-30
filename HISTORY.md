@@ -33,6 +33,13 @@ Changes to JGraphT in each version:
     - Fixed bug with sidetrack rest heaps in `EppsteinKShortestPath` (contributed by Nathan Chandrasekar)
     - Fixed `BiconnectivityInspector` for disconnected graphs (contributed by 陈志谦)
     - Fixed tests for unweighted graphs (contributed by Sharang Gupta)
+    - Fixed bucket index computation, concurrency, and exception handling in `DeltaSteppingShortestPath` (contributed by Ke Yang)
+    - Improved `BiconnectivityInspector` to use iteration instead of recursion (contributed by Rajatendu Dey)
+    - Added `OverlappingClustering` and `EgonetGraphGenerator` (contributed by Fotis Karagiannis)
+    - Fixed `BoundedPrunedYenKShortestPath` to preserve edge-distinct paths (contributed by Parijat Biswas)
+    - Fixed `RadixSort` to correctly handle negative numbers (contributed by Harsh)
+    - Updated `GEXFExporter` to version 1.3 (contributed by Yash Chauhan)
+    - Added `getDistanceAndPredecessorMap` to `SingleSourcePaths` interface (contributed by Kayokoi Zhang)
 
 - **version 1.5.3** (10-Apr-2026)
     - Updated dependencies (contributed by Joris Kinable and Dimitrios Michail)
