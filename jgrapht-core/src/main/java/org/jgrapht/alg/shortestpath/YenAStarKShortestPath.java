@@ -39,10 +39,12 @@ import java.util.Set;
  * computations.
  *
  * <p>
- * Behaviour is identical to {@link YenKShortestPath}: the returned ordered sequence of path
- * weights matches it exactly on graphs with non-negative edge weights. The only difference is the
- * spur step. Standard Yen runs a Dijkstra under banning to compute each spur shortest path; this
- * class instead runs A* with an admissible heuristic
+ * The returned ordered sequence of path weights is the sequence of the $k$ smallest weights over
+ * all loopless paths on graphs with non-negative edge weights, which is what
+ * {@link YenKShortestPath} computes as well; among paths of equal weight the two implementations
+ * may return different paths, or the same paths in a different order. The only algorithmic
+ * difference is the spur step. Standard Yen runs a Dijkstra under banning to compute each spur
+ * shortest path; this class instead runs A* with an admissible heuristic
  *
  * <pre>
  *   h(v) = d(v, sink) on the original graph
@@ -56,6 +58,12 @@ import java.util.Set;
  * <p>
  * Edge weights must be non-negative (a precondition of both Dijkstra and A* with an admissible
  * non-negative heuristic).
+ *
+ * <p>
+ * Graphs with parallel edges (multigraphs and pseudographs) are supported, directed or undirected.
+ * A path is identified by its sequence of edges, so paths which visit the same vertices through
+ * different parallel edges are distinct and each of them counts towards $k$. Self-loops are never
+ * part of a loopless path.
  *
  * <h3>What this class is</h3>
  *
@@ -177,13 +185,14 @@ public class YenAStarKShortestPath<V, E>
         // of breaking ties by insertion order.
         long[] ord = { 0L };
         PriorityQueue<Candidate> candHeap = new PriorityQueue<>();
-        // Dedup: avoid pushing the same vertex sequence twice (can happen when multiple parents
-        // share a prefix that leads to the same spur).
-        Set<List<V>> seenCandidates = new HashSet<>();
+        // Dedup: avoid pushing the same edge sequence twice (can happen when multiple parents
+        // share a prefix that leads to the same spur). Paths are identified by their edges, not
+        // their vertices: parallel edges give distinct paths even when all vertices are identical.
+        Set<List<E>> seenCandidates = new HashSet<>();
 
         accepted.add(first);
         firstDeviationIndex.add(0);
-        seenCandidates.add(first.getVertexList());
+        seenCandidates.add(first.getEdgeList());
         generateCandidates(
             first, 0, firstDeviationIndex, accepted, reverseDistances, candHeap, seenCandidates,
             ord);
@@ -208,7 +217,7 @@ public class YenAStarKShortestPath<V, E>
     private void generateCandidates(
         GraphPath<V, E> path, int pathIndex, List<Integer> firstDeviationIndex,
         List<GraphPath<V, E>> accepted, Map<V, Double> reverseDistances,
-        PriorityQueue<Candidate> candHeap, Set<List<V>> seenCandidates, long[] ord)
+        PriorityQueue<Candidate> candHeap, Set<List<E>> seenCandidates, long[] ord)
     {
         List<V> vertices = path.getVertexList();
         List<E> edges = path.getEdgeList();
@@ -223,14 +232,14 @@ public class YenAStarKShortestPath<V, E>
         for (int i = 0; i <= n - 2; i++) {
             if (i >= devIndex) {
                 V spurNode = vertices.get(i);
-                Set<E> bannedEdges = computeYenBannedEdges(vertices, i, accepted);
+                Set<E> bannedEdges = computeYenBannedEdges(edges, i, accepted);
                 GraphPath<V, E> spur = engine.findPath(
                     graph, spurNode, path.getEndVertex(), bannedVerticesPrefix, bannedEdges,
                     reverseDistances);
                 if (spur != null) {
                     Candidate cand =
                         stitchCandidate(path, i, spur, rootCost, ord[0]);
-                    if (seenCandidates.add(cand.path.getVertexList())) {
+                    if (seenCandidates.add(cand.path.getEdgeList())) {
                         candHeap.offer(cand);
                         ord[0]++;
                     }
@@ -263,28 +272,29 @@ public class YenAStarKShortestPath<V, E>
     }
 
     /**
-     * Yen rule: when generating a spur from index {@code spurIndex} of {@code parentVertices}, ban
-     * the next edge of every previously accepted path whose first {@code spurIndex+1} vertices
-     * match {@code parentVertices}.
+     * Yen rule: when generating a spur from index {@code spurIndex} of the parent path, ban the
+     * next edge of every previously accepted path whose first {@code spurIndex} edges match
+     * {@code parentEdges}. The root prefix is compared by edges rather than by vertices because
+     * on a graph with parallel edges different paths can visit the same sequence of vertices.
      */
     private Set<E> computeYenBannedEdges(
-        List<V> parentVertices, int spurIndex, List<GraphPath<V, E>> accepted)
+        List<E> parentEdges, int spurIndex, List<GraphPath<V, E>> accepted)
     {
         Set<E> bannedEdges = new HashSet<>();
         for (GraphPath<V, E> other : accepted) {
-            List<V> ov = other.getVertexList();
-            if (ov.size() <= spurIndex + 1) {
+            List<E> oe = other.getEdgeList();
+            if (oe.size() <= spurIndex) {
                 continue;
             }
             boolean prefixMatch = true;
-            for (int i = 0; i <= spurIndex; i++) {
-                if (!parentVertices.get(i).equals(ov.get(i))) {
+            for (int i = 0; i < spurIndex; i++) {
+                if (!parentEdges.get(i).equals(oe.get(i))) {
                     prefixMatch = false;
                     break;
                 }
             }
             if (prefixMatch) {
-                bannedEdges.add(other.getEdgeList().get(spurIndex));
+                bannedEdges.add(oe.get(spurIndex));
             }
         }
         return bannedEdges;
